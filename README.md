@@ -100,8 +100,8 @@ O bot baixa sozinho a ferramenta [yt-dlp](https://github.com/yt-dlp/yt-dlp) na p
 ### 🖼️ Imagens
 | Comando | O que faz |
 |---|---|
-| `!sticker` / `!s` | Imagem vira figurinha (mande a imagem com o comando na legenda, ou responda a imagem) |
-| `!figsom` 🔊 | **Figurinha com áudio** (novidade do WhatsApp): mande uma imagem com `!figsom` na legenda e depois um áudio de voz de até 10s. Também funciona ao contrário: responda um áudio com `!figsom` e depois mande a imagem |
+| `!sticker` / `!s` | Imagem vira figurinha; vídeo ou GIF vira figurinha animada (mande com o comando na legenda, ou responda) |
+| `!figsom` 🔊 | **Figurinha com áudio**: mande um **vídeo com som** com `!figsom` na legenda (vira figurinha animada com o som), ou uma imagem com `!figsom` e depois um áudio de até 10s |
 | `!pegaraudio` | Tira o áudio de uma figurinha com som (responda a figurinha) |
 | `!stickerc` | Figurinha redonda |
 | `!toimg` | Figurinha vira imagem |

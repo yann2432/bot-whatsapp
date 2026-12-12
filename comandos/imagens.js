@@ -1,4 +1,5 @@
 import * as U from '../lib/utils.js';
+import * as FF from '../lib/ffmpeg.js';
 
 let sharp = null;
 try {
@@ -32,7 +33,7 @@ function efeito(nomes, desc, fx, formato = 'jpeg') {
     run: async (c) => {
       if (!sharp) return c.responder(SEM_SHARP);
       const buf = await U.obterImagem(c);
-      if (!buf) return c.responder(`❌ Envie uma imagem com a legenda ${c.p}${nomes[0]} ou responda uma imagem.`);
+      if (!buf) return c.responder(U.caixa(`✨ EFEITO: ${nomes[0].toUpperCase()}`, [`🖼️ Mande uma imagem com a legenda *${c.p}${nomes[0]}*`, `↩️ Ou responda uma imagem com *${c.p}${nomes[0]}*`]));
       await c.reagir('⏳');
       let img = sharp(buf, { animated: false, autoOrient: true });
       img = await fx(img, buf);
@@ -50,22 +51,44 @@ export default {
     {
       nomes: ['sticker', 's', 'fig', 'figurinha', 'f'],
       cat: 'imagens',
-      desc: 'imagem vira figurinha (envie/responda imagem)',
+      uso: '(imagem, vídeo ou GIF)',
+      desc: 'transforma em figurinha (vídeo vira figurinha animada)',
       run: async (c) => {
         if (!sharp) return c.responder(SEM_SHARP);
+        const video = U.midiaDe(c, 'videoMessage');
         const alvo = U.midiaDe(c, 'imageMessage');
-        if (!alvo) {
-          if (U.midiaDe(c, 'videoMessage')) return c.responder('❌ Por enquanto só imagens viram figurinha.');
-          return c.responder(`❌ Envie uma imagem com a legenda ${c.p}sticker ou responda uma imagem com ${c.p}sticker.`);
+        if (!alvo && !video) {
+          return c.responder(
+            U.caixa('🎨 CRIAR FIGURINHA', [
+              `🖼️ Mande uma *imagem* com a legenda *${c.p}s*`,
+              `🎬 Ou um *vídeo/GIF* (vira figurinha animada)`,
+              `↩️ Ou responda uma imagem/vídeo com *${c.p}s*`,
+              '',
+              `⭕ *${c.p}stickerc* · figurinha redonda`,
+              `🔊 *${c.p}figsom* · figurinha com som`,
+              `🔁 *${c.p}toimg* · figurinha vira imagem`,
+            ], '💡 Vídeos: até 10 segundos')
+          );
         }
         await c.reagir('⏳');
-        const buf = await c.baixar(alvo);
-        const webp = await sharp(buf, { autoOrient: true })
-          .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-          .webp({ quality: 80 })
-          .toBuffer();
-        await c.sock.sendMessage(c.de, { sticker: webp }, { quoted: c.msg });
-        await c.reagir('✅');
+        try {
+          let webp;
+          if (alvo) {
+            webp = await sharp(await c.baixar(alvo), { autoOrient: true })
+              .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+              .webp({ quality: 80 })
+              .toBuffer();
+          } else {
+            webp = await FF.paraFigurinhaAnimada(await c.baixar(video), 10);
+            if (webp.length > 1024 * 1024) throw new Error('o vídeo ficou pesado demais. Tente um vídeo mais curto.');
+          }
+          await c.sock.sendMessage(c.de, { sticker: webp, isAnimated: !alvo }, { quoted: c.msg });
+          await c.reagir('✅');
+        } catch (e) {
+          await c.reagir('❌');
+          console.error('[sticker]', e.message);
+          await c.responder(U.caixa('🎨 CRIAR FIGURINHA', [`❌ Não deu certo: ${/pesado/.test(e.message) ? e.message : 'não consegui converter esse arquivo.'}`]));
+        }
       },
     },
     {
@@ -75,7 +98,7 @@ export default {
       run: async (c) => {
         if (!sharp) return c.responder(SEM_SHARP);
         const buf = await U.obterImagem(c);
-        if (!buf) return c.responder(`❌ Envie/responda uma imagem com ${c.p}stickerc`);
+        if (!buf) return c.responder(U.caixa('⭕ FIGURINHA REDONDA', [`🖼️ Mande uma imagem com a legenda *${c.p}stickerc*`, `↩️ Ou responda uma imagem com *${c.p}stickerc*`]));
         const webp = await sharp(buf, { autoOrient: true })
           .resize(512, 512, { fit: 'cover' })
           .composite([{ input: mascaraCirculo, blend: 'dest-in' }])
@@ -91,10 +114,10 @@ export default {
       run: async (c) => {
         if (!sharp) return c.responder(SEM_SHARP);
         const alvo = U.midiaDe(c, 'stickerMessage');
-        if (!alvo) return c.responder(`❌ Responda uma figurinha com ${c.p}toimg`);
+        if (!alvo) return c.responder(U.caixa('🔁 FIGURINHA → IMAGEM', [`↩️ Responda uma figurinha com *${c.p}toimg*`]));
         const buf = await c.baixar(alvo);
         const png = await sharp(buf).png().toBuffer();
-        await c.sock.sendMessage(c.de, { image: png, caption: '✅ Aqui está!' }, { quoted: c.msg });
+        await c.sock.sendMessage(c.de, { image: png, caption: '🔁 Figurinha convertida em imagem!' }, { quoted: c.msg });
       },
     },
     {

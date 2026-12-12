@@ -1,32 +1,20 @@
-// Figurinhas com som (recurso novo do WhatsApp, nov/2026).
+// Figurinhas com som (recurso novo do WhatsApp).
 // No protocolo, é uma figurinha comum (stickerMessage) carregando um audioMessage,
 // dentro de um envelope "audioStickerMessage" para apps antigos ignorarem.
-import { spawn, spawnSync } from 'child_process';
+//
+// Jeitos de usar:
+//   • vídeo com som + legenda !figsom  -> figurinha animada com o som do vídeo (1 passo)
+//   • imagem/figurinha + !figsom, depois um áudio (ou o contrário)          (2 passos)
 import { prepareWAMessageMedia, generateWAMessageFromContent } from 'baileys';
 import * as U from '../lib/utils.js';
+import * as FF from '../lib/ffmpeg.js';
 
 let sharp = null;
 try { sharp = (await import('sharp')).default; } catch {}
 
 const MAX_SEG = 10;
 const ESPERA_MS = 2 * 60e3;
-
-// ffmpeg é opcional: com ele, qualquer áudio (mp3, m4a…) é convertido e cortado em 10s
-const temFfmpeg = (() => {
-  try { return spawnSync('ffmpeg', ['-version'], { timeout: 5000 }).status === 0; } catch { return false; }
-})();
-
-function paraOpus(buf) {
-  return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(MAX_SEG), '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', '-f', 'ogg', 'pipe:1']);
-    const saida = [];
-    p.stdout.on('data', (d) => saida.push(d));
-    p.on('error', reject);
-    p.on('close', (cod) => (cod === 0 ? resolve(Buffer.concat(saida)) : reject(new Error('não consegui converter o áudio'))));
-    p.stdin.on('error', () => {});
-    p.stdin.end(buf);
-  });
-}
+const TITULO = '🔊 FIGURINHA COM ÁUDIO';
 
 // pedidos esperando a segunda parte (imagem ou áudio), por pessoa
 const pendentes = new Map();
@@ -41,68 +29,110 @@ function guardar(c, dados) {
   return p;
 }
 
-// Acha a mensagem de áudio (a própria ou a respondida)
-function audioDe(c) {
-  return U.midiaDe(c, 'audioMessage');
+// mensagem do próprio pedido ou a respondida
+const midia = (c, tipo) => U.midiaDe(c, tipo);
+const conteudo = (c, alvo, tipo) => (alvo === c.msg ? c.m[tipo] : alvo.message[tipo]);
+
+async function imagemParaWebp(buf) {
+  return sharp(buf, { autoOrient: true })
+    .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .webp({ quality: 80 })
+    .toBuffer();
 }
 
+// imagem ou figurinha -> { webp, animada }
 async function prepararImagem(c) {
-  const alvo = U.midiaDe(c, 'imageMessage');
-  if (alvo) {
-    const buf = await c.baixar(alvo);
-    return sharp(buf, { autoOrient: true })
-      .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .webp({ quality: 80 })
-      .toBuffer();
-  }
-  const fig = U.midiaDe(c, 'stickerMessage');
-  if (fig) return c.baixar(fig); // figurinha já está em webp
+  const img = midia(c, 'imageMessage');
+  if (img) return { webp: await imagemParaWebp(await c.baixar(img)), animada: false };
+  const fig = midia(c, 'stickerMessage');
+  if (fig) return { webp: await c.baixar(fig), animada: !!conteudo(c, fig, 'stickerMessage')?.isAnimated };
   return null;
 }
 
 async function prepararAudio(c, alvo) {
-  const am = alvo.message.audioMessage;
-  let buf = await c.baixar(alvo);
-  let seg = Number(am.seconds) || 0;
-  if (temFfmpeg) {
-    buf = await paraOpus(buf);
-    seg = Math.min(seg || MAX_SEG, MAX_SEG);
-  } else {
-    if (!/opus/i.test(am.mimetype || '')) {
-      throw new Error('Esse áudio não está no formato de áudio de voz. Grave um *áudio de voz* (segurando o microfone) ou peça ao dono para instalar o ffmpeg no servidor.');
-    }
-    if (seg > MAX_SEG) throw new Error(`Áudio muito longo (${seg}s). O máximo é ${MAX_SEG} segundos.`);
+  const am = conteudo(c, alvo, 'audioMessage');
+  const buf = await c.baixar(alvo);
+  const seg = Number(am?.seconds) || MAX_SEG;
+  try {
+    return { audio: await FF.paraOpus(buf, MAX_SEG), seconds: Math.max(1, Math.min(seg, MAX_SEG)) };
+  } catch (e) {
+    // sem ffmpeg: aceita só áudio de voz curto, que já vem no formato certo
+    if (!/opus/i.test(am?.mimetype || '')) throw new Error('não consegui converter esse áudio. Tente gravar um *áudio de voz* (segurando o microfone).');
+    if (seg > MAX_SEG) throw new Error(`o áudio tem ${seg}s. O máximo é *${MAX_SEG} segundos*.`);
+    return { audio: buf, seconds: Math.max(1, seg) };
   }
-  return { audio: buf, seconds: Math.max(1, seg) };
 }
 
-async function enviarFigSom(c, webp, { audio, seconds }) {
+// vídeo com som -> figurinha animada + áudio (tudo de uma vez)
+async function prepararVideo(c, alvo) {
+  const vm = conteudo(c, alvo, 'videoMessage');
+  const buf = await c.baixar(alvo);
+  if (vm?.gifPlayback) throw new Error('GIFs não têm som. Mande um *vídeo com áudio*, ou use um GIF + um áudio separado.');
+  let webp;
+  let animada = true;
+  try {
+    webp = await FF.paraFigurinhaAnimada(buf, MAX_SEG);
+    if (webp.length > 1024 * 1024) throw new Error('grande demais');
+  } catch {
+    // se a animação ficar pesada demais, usa o primeiro quadro (figurinha parada)
+    webp = await imagemParaWebp(await FF.primeiroQuadro(buf));
+    animada = false;
+  }
+  const audio = await FF.paraOpus(buf, MAX_SEG);
+  const seconds = Math.max(1, Math.min(Number(vm?.seconds) || MAX_SEG, MAX_SEG));
+  return { webp, animada, audio: { audio, seconds } };
+}
+
+async function enviarFigSom(c, { webp, animada }, { audio, seconds }) {
   const opcoes = { upload: c.sock.waUploadToServer };
   const fig = await prepareWAMessageMedia({ sticker: webp }, opcoes);
   const aud = await prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds }, opcoes);
+  if (animada) fig.stickerMessage.isAnimated = true;
   fig.stickerMessage.audioMessage = aud.audioMessage;
   const msg = generateWAMessageFromContent(
     c.de,
     { audioStickerMessage: { message: { stickerMessage: fig.stickerMessage } } },
-    { userJid: c.sock.user.id }
+    { userJid: c.sock.user.id, quoted: c.msg }
   );
   await c.sock.relayMessage(c.de, msg.message, { messageId: msg.key.id });
 }
 
 async function tentarConcluir(c, p) {
-  if (!p.webp || !p.audio) return false;
+  if (!p.imagem || !p.audio) return false;
   pendentes.delete(chave(c));
   clearTimeout(p.timer);
   await c.reagir('⏳');
-  await enviarFigSom(c, p.webp, p.audio);
+  await enviarFigSom(c, p.imagem, p.audio);
   await c.reagir('✅');
   return true;
 }
 
 async function falha(c, e) {
   pendentes.delete(chave(c));
-  await c.responder(`❌ ${e.message}`);
+  await c.reagir('❌');
+  console.error('[figsom]', e.message);
+  await c.responder(U.caixa(TITULO, [`❌ Não deu certo: ${e.message}`], `💡 Digite ${c.p}figsom para ver como usar`));
 }
+
+const ajuda = (c) =>
+  U.caixa(
+    TITULO,
+    [
+      '🎬 *Jeito rápido (vídeo com som)*',
+      `Mande um vídeo com a legenda *${c.p}figsom*`,
+      `ou responda um vídeo com *${c.p}figsom*.`,
+      'Vira uma figurinha animada com o som do vídeo.',
+      '',
+      '🖼️ *Imagem + áudio*',
+      `1️⃣ Mande uma imagem com a legenda *${c.p}figsom*`,
+      `2️⃣ Depois mande um áudio de até *${MAX_SEG}s*`,
+      '_(também funciona ao contrário: áudio primeiro)_',
+      '',
+      `⏱️ O som é cortado em *${MAX_SEG} segundos*.`,
+      '🔈 Para ouvir, toque na figurinha.',
+    ],
+    `💡 ${c.p}pegaraudio tira o som de uma figurinha`
+  );
 
 export default {
   // recebe a imagem/áudio que faltava, mandados sem comando
@@ -110,13 +140,14 @@ export default {
     const p = pendentes.get(chave(c));
     if (!p) return false;
     try {
-      if (!p.audio && c.m.audioMessage) {
-        guardar(c, { audio: await prepararAudio(c, c.msg) });
-        return tentarConcluir(c, pendentes.get(chave(c)));
+      if (!p.audio && (c.m.audioMessage || c.m.videoMessage)) {
+        await c.reagir('⏳');
+        const audio = c.m.audioMessage ? await prepararAudio(c, c.msg) : { audio: await FF.paraOpus(await c.baixar(c.msg), MAX_SEG), seconds: Math.min(Number(c.m.videoMessage.seconds) || MAX_SEG, MAX_SEG) };
+        return await tentarConcluir(c, guardar(c, { audio }));
       }
-      if (!p.webp && (c.m.imageMessage || c.m.stickerMessage)) {
-        guardar(c, { webp: await prepararImagem(c) });
-        return tentarConcluir(c, pendentes.get(chave(c)));
+      if (!p.imagem && (c.m.imageMessage || c.m.stickerMessage)) {
+        await c.reagir('⏳');
+        return await tentarConcluir(c, guardar(c, { imagem: await prepararImagem(c) }));
       }
     } catch (e) {
       await falha(c, e);
@@ -124,29 +155,41 @@ export default {
     }
     return false;
   },
+
   comandos: [
     {
       nomes: ['figsom', 'figaudio', 'stickeraudio', 'sa'],
       cat: 'imagens',
-      desc: `figurinha com áudio (imagem + áudio de até ${MAX_SEG}s)`,
+      uso: '(vídeo, ou imagem + áudio)',
+      desc: `figurinha com som (até ${MAX_SEG}s)`,
       run: async (c) => {
-        if (!sharp) return c.responder('❌ Indisponível: a biblioteca de imagens (sharp) não instalou no servidor.');
+        if (!sharp) return c.responder(U.caixa(TITULO, ['❌ Indisponível: a biblioteca de imagens (sharp) não instalou no servidor.']));
         try {
-          const webp = await prepararImagem(c);
-          const alvoAudio = audioDe(c);
+          // 1) vídeo com som: faz tudo de uma vez
+          const video = midia(c, 'videoMessage');
+          if (video) {
+            await c.reagir('⏳');
+            const r = await prepararVideo(c, video);
+            pendentes.delete(chave(c));
+            await enviarFigSom(c, r, r.audio);
+            return c.reagir('✅');
+          }
+
+          // 2) imagem + áudio (em qualquer ordem)
+          const imagem = await prepararImagem(c);
+          const alvoAudio = midia(c, 'audioMessage');
           const audio = alvoAudio ? await prepararAudio(c, alvoAudio) : null;
-          const p = guardar(c, { ...(webp ? { webp } : {}), ...(audio ? { audio } : {}) });
+          const p = guardar(c, { ...(imagem ? { imagem } : {}), ...(audio ? { audio } : {}) });
           if (await tentarConcluir(c, p)) return;
-          if (p.webp) return c.responder(`🎙️ Imagem recebida! Agora mande o *áudio* (de voz, até ${MAX_SEG}s) que vai tocar na figurinha.\n_(você tem 2 minutos)_`);
-          if (p.audio) return c.responder('🖼️ Áudio recebido! Agora mande a *imagem* (ou uma figurinha) da figurinha.\n_(você tem 2 minutos)_');
+
+          if (p.imagem) {
+            return c.responder(U.caixa(TITULO, ['✅ Imagem recebida!', '', `🎙️ Agora mande o *áudio* (até ${MAX_SEG}s)`, 'que vai tocar na figurinha.'], '⏳ Você tem 2 minutos'));
+          }
+          if (p.audio) {
+            return c.responder(U.caixa(TITULO, ['✅ Áudio recebido!', '', '🖼️ Agora mande a *imagem* (ou uma figurinha)', 'que vai virar a figurinha.'], '⏳ Você tem 2 minutos'));
+          }
           pendentes.delete(chave(c));
-          return c.responder(
-            `🔊 *FIGURINHA COM ÁUDIO*\n\n` +
-            `1️⃣ Mande uma imagem com a legenda *${c.p}figsom* (ou responda uma imagem/figurinha com ${c.p}figsom)\n` +
-            `2️⃣ Depois mande um *áudio de voz* de até ${MAX_SEG}s\n\n` +
-            `Também funciona ao contrário: responda um áudio com ${c.p}figsom e depois mande a imagem.\n` +
-            `Para ouvir, toque na figurinha. 🔈`
-          );
+          return c.responder(ajuda(c));
         } catch (e) {
           return falha(c, e);
         }
@@ -155,11 +198,12 @@ export default {
     {
       nomes: ['pegaraudio', 'audiodafig', 'extrairaudio'],
       cat: 'imagens',
-      desc: 'tira o áudio de uma figurinha com som (responda a figurinha)',
+      uso: '(responda a figurinha)',
+      desc: 'tira o som de uma figurinha com áudio',
       run: async (c) => {
         const q = c.ctx?.quotedMessage && U.desembrulhar(c.ctx.quotedMessage);
         const am = q?.stickerMessage?.audioMessage;
-        if (!am) return c.responder(`❌ Responda uma *figurinha com áudio* com ${c.p}pegaraudio`);
+        if (!am) return c.responder(U.caixa(TITULO, [`❌ Responda uma *figurinha com som* com *${c.p}pegaraudio*`]));
         const buf = await c.baixar({ key: { remoteJid: c.de, id: c.ctx.stanzaId, participant: c.ctx.participant }, message: { audioMessage: am } });
         await c.sock.sendMessage(c.de, { audio: buf, mimetype: am.mimetype || 'audio/ogg; codecs=opus', ptt: true }, { quoted: c.msg });
       },
