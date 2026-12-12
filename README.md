@@ -1,13 +1,12 @@
 # 🤖 Bot de WhatsApp completo
 
 Bot de WhatsApp em Node.js usando a versão mais nova do **[Baileys](https://github.com/WhiskeySockets/Baileys) (7.2)**, que conecta pelo WhatsApp Web (multi-device) sem API paga.
-Conecta por **código de pareamento** (ideal para hospedagem: Bronxys Host, Pterodactyl, VPS…) ou por **QR code**.
 
-**Tem:** 🎮 jogos · 🖼️ figurinhas e efeitos de imagem · 💰 economia com níveis e ranking · 👥 moderação de grupos · 🧰 utilidades · 👑 painel do dono
+**Tem:** 🧠 IA (conversa, vê imagens, cria imagens, traduz) · 📥 downloads (YouTube, TikTok, Instagram, Facebook, X…) · 🎮 jogos · 🖼️ figurinhas (até com áudio) e efeitos · 💰 economia com níveis e ranking · 👥 moderação completa de grupos (antilink, antifake, antipalavrão, antiflood, inativos…) · 🧰 utilidades · 👑 painel do dono
 
 ---
 
-## ⚡ Como ligar
+## ⚡ Como ligar (sem configurar nada)
 
 ```bash
 npm install
@@ -16,59 +15,76 @@ npm start
 
 > Requer **Node.js 20 ou mais novo**.
 
-### 1. Configure
-Na primeira vez que o bot liga, ele cria o arquivo **`config.js`** (uma cópia do `config.exemplo.js`). Abra o **`config.js`**, preencha e reinicie:
+Ao ligar, o console mostra **3 jeitos de conectar** — use o que for mais fácil:
 
-> O `config.js` **não vai para o GitHub**. Por isso você pode editá-lo na host à vontade, e as atualizações do bot nunca apagam os seus números. Não edite o `config.exemplo.js`.
+1. **QR code**: no celular do bot, **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie o QR do console.
+2. **Código**: digite no **console** o número do bot com DDI e DDD (ex.: `5511999998888`) e aperte Enter. Aparece um código de 8 letras: no celular vá em **Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone** e digite.
+3. **Página de conexão**: o console mostra um link `http://IP:PORTA/?chave=...`. Abra no navegador (até no celular) para ver o QR e gerar o código com um botão.
+
+Quando aparecer `[OK] ... conectado`, o console mostra um comando `!virardono 123456`. **Mande essa mensagem para o bot pelo seu WhatsApp** e você vira o dono. Pronto! Mande `!menu`.
+
+A sessão fica salva na pasta `sessao/`. Se o bot for desconectado pelo celular, ele apaga a sessão sozinho e mostra um QR novo.
+
+### Configurações (opcional)
+Na primeira vez, o bot cria o arquivo **`config.js`**. Edite-o se quiser (na host: **Files → config.js**) e reinicie. Ele **não vai para o GitHub**, então atualizar o bot nunca apaga suas configurações.
 
 | Campo | O que é |
 |---|---|
-| `metodoConexao` | `'codigo'` (código de 8 letras) ou `'qr'` (QR code). Sem `numeroBot`, usa QR automaticamente |
-| `numeroBot` | Número do chip que vai ser o bot (ex.: `5511999998888`) |
-| `dono` | Seu número. Para mais de um dono, separe por vírgula |
+| `numeroBot` | Número do bot. Preenchido = o código de pareamento aparece sozinho |
+| `dono` | Seu(s) número(s), separados por vírgula (ou use o `!virardono`) |
 | `nomeBot` | Nome que aparece no menu |
 | `prefixo` | Símbolo dos comandos (padrão `!`) |
 | `imagemMenu` | Imagem do menu (arquivo ou link). Também dá para trocar com `!setmenu` |
+| `chaveClaude` | Opcional: chave da Anthropic para a IA usar o Claude (sem limite, mais inteligente e vê imagens) |
+| `senhaPainel` | Senha fixa da página de conexão (vazio = muda a cada vez que liga) |
+| `limiteDownloadMB` | Tamanho máximo dos downloads (padrão 90 MB) |
 
-Também funciona com variáveis de ambiente: `METODO_CONEXAO`, `NUMERO_BOT`, `DONO`, `NOME_BOT`, `PREFIXO`, `IMAGEM_MENU`.
+Também funciona com variáveis de ambiente: `NUMERO_BOT`, `DONO`, `NOME_BOT`, `PREFIXO`, `IMAGEM_MENU`, `ANTHROPIC_API_KEY`, `SENHA_PAINEL`.
 
 > 💡 Use um número separado para o bot, não o seu principal.
-
-### 2. Conecte o WhatsApp
-
-**Por código** (`metodoConexao: 'codigo'` + `numeroBot` preenchido). Aparece no console:
-```
-CÓDIGO DE PAREAMENTO: ABCD-EFGH
-```
-No celular do número do bot, vá em **WhatsApp → Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone** e digite o código.
-
-**Por QR code** (`metodoConexao: 'qr'`, ou sem `numeroBot`): aparece um QR no console. No celular, vá em **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie. Se o QR aparecer desfigurado no console da host, baixe o arquivo **`qr.png`** em *Files* e abra no PC. O QR muda a cada ~20 segundos.
-
-Quando aparecer `[OK] ... conectado`, mande `!menu` para testar.
-
-A sessão fica salva na pasta `sessao/`, então você não precisa parear de novo ao reiniciar.
 
 ---
 
 ## 🖥️ Na Bronxys Host (ou outro painel Pterodactyl)
 
-**Opção A, pelo GitHub:** se o seu servidor tiver o campo **Git Repo Address** em *Startup*, cole o link deste repositório e reinicie. O painel baixa os arquivos sozinho.
+1. Em **Startup**, coloque no campo **Git Repo Address**: `https://github.com/yann2432/bot-whatsapp.git`
+2. Deixe **Auto Update** (`RESET`) = `1` e **Node Packages** (`MODULES`) = `1`, e o comando de iniciar como `npm start`.
+3. Em **Files**, a pasta precisa estar **vazia** na primeira vez (o painel só baixa do GitHub se não houver nenhum arquivo).
+4. Clique em **Start** e siga o console (QR, código ou página de conexão).
 
-**Opção B, por upload:**
-1. Baixe este repositório em **Code → Download ZIP**.
-2. No painel, vá em **Files → Upload**, envie o zip e clique em **Unarchive**. Os arquivos (`index.js`, `package.json`…) precisam ficar na **raiz**: se ficarem dentro de uma pasta, mova-os para fora.
-3. Em **Startup**, deixe o arquivo principal como `index.js` (ou o comando `npm start`).
-4. Clique em **Start**. Na primeira vez ele instala as dependências (1 a 2 minutos) e cria o `config.js`.
-5. Edite o `config.js` pelo próprio painel (**Files → config.js**) e reinicie.
+Para atualizar o bot depois: é só **reiniciar** — com `RESET = 1` o painel baixa a versão nova do GitHub sozinho.
 
 ---
-
 ## 📚 Comandos
 
 Digite `!menu` para ver todos, ou `!menu jogos`, `!menu imagens` etc. para ver só uma categoria.
 
 ### 📌 Geral
 `!menu` · `!ping` · `!info` · `!dono` · `!hora`
+
+### 🧠 Inteligência artificial
+| Comando | O que faz |
+|---|---|
+| `!ia pergunta` | Conversa com a IA (ela lembra do que vocês falaram). Com chave do Claude, mande uma foto com `!ia` na legenda que ela vê a imagem |
+| `!imagine descrição` | Cria uma imagem com IA |
+| `!traduzir ingles texto` | Traduz (ou responda uma mensagem) |
+| `!resumir` · `!corrigir` | Resume textos grandes / corrige português |
+| `!resetia` | Começa uma conversa nova |
+| `!autoia on` | Grupo: a IA responde quando marcam o bot. Privado: responde tudo |
+
+Sem chave, a IA usa um serviço gratuito (pode ficar "cheio" em horários de pico). Com `chaveClaude` no `config.js`, usa o Claude.
+
+### 📥 Downloads
+| Comando | O que faz |
+|---|---|
+| `!play nome ou link` | Baixa a música do YouTube |
+| `!video nome ou link` | Baixa o vídeo do YouTube |
+| `!tiktok link` · `!insta link` · `!face link` · `!twitter link` | Baixa vídeos dessas redes |
+| `!baixar link` | Quase qualquer site (Kwai, Pinterest, Vimeo…) |
+| `!videodoc` | Manda o vídeo como arquivo |
+| `!pesquisayt texto` | Mostra o primeiro resultado do YouTube |
+
+O bot baixa sozinho a ferramenta [yt-dlp](https://github.com/yt-dlp/yt-dlp) na primeira vez (pasta `bin/`) e a atualiza a cada 3 dias. O YouTube às vezes bloqueia servidores de hospedagem; se o `!play` falhar com "pede login", tente de novo mais tarde.
 
 ### 🧰 Utilidades
 | Comando | O que faz |
@@ -122,7 +138,12 @@ Toda mensagem dá XP. Ao subir de nível, você ganha moedas.
 | `!nomegrupo` · `!descgrupo` · `!setfotogrupo` | Editar o grupo |
 | `!regras` · `!setregras` · `!infogrupo` | Regras e informações |
 | `!boasvindas on` · `!setbv texto` | Boas-vindas com imagem (`@user` e `@grupo` são substituídos) |
-| `!antilink on` · `!soadmin on` · `!jogos off` · `!nivelup off` | Liga/desliga recursos |
+| `!antilink on` · `!antifake on` · `!antipalavrao on` · `!antiflood on` | Proteções automáticas (o bot precisa ser admin) |
+| `!palavroes add palavra` | Bloqueia palavras extras no antipalavrão |
+| `!inativos 7` · `!ativos` | Quem não fala há X dias / quem mais conversa |
+| `!totag` | Reenvia a mensagem respondida (foto, vídeo, figurinha…) marcando todos |
+| `!config` | Mostra o que está ligado no grupo |
+| `!soadmin on` · `!jogos off` · `!nivelup off` · `!autoia on` | Liga/desliga recursos |
 
 Comandos como `!ban`, `!add`, `!antilink` e `!mutar` só funcionam se o **bot for admin** do grupo.
 
@@ -136,9 +157,10 @@ Comandos como `!ban`, `!add`, `!antilink` e `!mutar` só funcionam se o **bot fo
 - **Boas-vindas:** num grupo, mande uma foto com a legenda `!setbv Olá @user, bem-vindo ao @grupo!` e depois `!boasvindas on`. Sem imagem definida, o bot usa a foto de perfil de quem entrou.
 
 ## 🛠️ Problemas comuns
-- **Apareceu QR code em vez do código**: o `numeroBot` não está preenchido no `config.js`.
-- **Código não funciona ou expirou**: pare o bot, apague a pasta `sessao` e ligue de novo.
-- **"Sessão desconectada pelo celular"**: apague a pasta `sessao` e pareie de novo.
+- **Código não funciona ou expirou**: digite o número no console de novo, ou pare o bot, apague a pasta `sessao` e ligue de novo.
+- **A página de conexão não abre**: use o IP e a porta que aparecem em *Network* no painel da host. Se não abrir, conecte pelo console (QR ou número).
+- **Console da host não aceita digitar**: use a página de conexão ou preencha `numeroBot` no `config.js`.
+- **`!play` / `!video` dão erro**: o site pode ter bloqueado o servidor. Tente outro link ou mais tarde.
 - **Erro ao instalar `sharp`**: o bot funciona mesmo assim; só figurinhas e efeitos ficam desativados.
 - **Figurinha com áudio não toca**: o recurso ainda está sendo liberado aos poucos pelo WhatsApp. Quem recebe precisa ter o app atualizado e o recurso ativo na conta. Sem o `ffmpeg` no servidor, use áudio de **voz** (segurando o microfone); com `ffmpeg`, qualquer áudio funciona e é cortado em 10s.
 

@@ -56,7 +56,10 @@ export default {
       nomes: ['dono', 'criador'],
       cat: 'geral',
       desc: 'contato do dono',
-      run: (c) => c.responder(`👑 Dono do bot: wa.me/${U.soNumero(String(config.dono).split(',')[0])}`),
+      run: (c) => {
+        const n = [...String(config.dono || '').split(','), ...(c.db.config.donos || [])].map(U.soNumero).find((x) => x.length >= 10 && x.length <= 13 && !/^550+$/.test(x));
+        return c.responder(n ? `👑 Dono do bot: wa.me/${n}` : '👑 O dono do bot ainda não foi configurado.');
+      },
     },
     {
       nomes: ['hora', 'data'],

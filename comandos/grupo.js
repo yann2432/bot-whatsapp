@@ -356,8 +356,107 @@ export default {
         await c.responder(`✅ Boas-vindas atualizadas${alvo ? ' (com imagem)' : ''}.${c.g.boasvindas ? '' : `\nAtive com ${c.p}boasvindas on`}`);
       },
     },
+    {
+      nomes: ['palavroes', 'palavrao'],
+      cat: 'grupo',
+      uso: 'add/rm <palavra>',
+      admin: true,
+      desc: 'palavras extras bloqueadas pelo antipalavrao',
+      run: async (c) => {
+        const [acao, ...resto] = c.args;
+        const palavra = U.normalizar(resto.join(' ')).toLowerCase().trim();
+        c.g.palavroes ||= [];
+        if (acao === 'add' && palavra) {
+          if (!c.g.palavroes.includes(palavra)) c.g.palavroes.push(palavra);
+        } else if (['rm', 'del', 'remover'].includes(acao) && palavra) {
+          c.g.palavroes = c.g.palavroes.filter((x) => x !== palavra);
+        } else {
+          return c.responder(`Use:\n${c.p}palavroes add <palavra>\n${c.p}palavroes rm <palavra>\n\nExtras deste grupo: ${c.g.palavroes.join(', ') || 'nenhuma'}\n(O ${c.p}antipalavrao já bloqueia os palavrões mais comuns.)`);
+        }
+        c.db.salvar();
+        await c.responder(`✅ Lista atualizada: ${c.g.palavroes.join(', ') || 'nenhuma palavra extra'}.`);
+      },
+    },
+    {
+      nomes: ['inativos', 'fantasmas'],
+      cat: 'grupo',
+      uso: '[dias]',
+      admin: true,
+      desc: 'lista quem não manda mensagem há X dias (padrão 7)',
+      run: async (c) => {
+        const dias = Math.max(1, Number(c.args[0]) || 7);
+        const limite = Date.now() - dias * 864e5;
+        const md = await c.carregarMeta();
+        const at = c.g.atividade || {};
+        const ultima = (x) => Math.max(...[x.id, x.lid, x.phoneNumber].filter(Boolean).map((j) => at[j] || 0), 0);
+        const lista = md.participants.filter((x) => !x.admin && !c.botIds.includes(x.id) && ultima(x) < limite);
+        if (!lista.length) return c.responder(`✅ Ninguém inativo há mais de ${dias} dia(s).`);
+        const linhas = lista.slice(0, 80).map((x) => {
+          const u = ultima(x);
+          return `➤ ${U.tag(x.id)} — ${u ? `há ${U.formatarTempo(Date.now() - u)}` : 'sem mensagens registradas'}`;
+        });
+        await c.sock.sendMessage(c.de, {
+          text: `👻 *Inativos há mais de ${dias} dia(s): ${lista.length}*\n_(o bot conta desde que entrou no grupo)_\n\n${linhas.join('\n')}`,
+          mentions: lista.slice(0, 80).map((x) => x.id),
+        });
+      },
+    },
+    {
+      nomes: ['ativos', 'rankativos'],
+      cat: 'grupo',
+      grupo: true,
+      desc: 'quem mais conversa no grupo',
+      run: async (c) => {
+        const cont = Object.entries(c.g.contagem || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+        if (!cont.length) return c.responder('Ainda não tenho dados de mensagens deste grupo.');
+        const med = ['🥇', '🥈', '🥉'];
+        await c.sock.sendMessage(c.de, {
+          text: `🔥 *Mais ativos do grupo*\n\n${cont.map(([j, n], i) => `${med[i] || `${i + 1}.`} ${U.tag(j)} — ${n} msgs`).join('\n')}`,
+          mentions: cont.map(([j]) => j),
+        });
+      },
+    },
+    {
+      nomes: ['totag', 'reenviartodos'],
+      cat: 'grupo',
+      uso: '(responda algo)',
+      admin: true,
+      desc: 'reenvia a mensagem respondida marcando todos',
+      run: async (c) => {
+        if (!c.ctx?.quotedMessage) return c.responder(`Responda uma mensagem (texto, foto, vídeo, figurinha…) com ${c.p}totag`);
+        const q = U.desembrulhar(c.ctx.quotedMessage);
+        const mentions = await todosIds(c);
+        const tipo = ['imageMessage', 'videoMessage', 'stickerMessage', 'audioMessage', 'documentMessage'].find((t) => q[t]);
+        if (!tipo) return c.sock.sendMessage(c.de, { text: U.textoDe(q) || c.resto || '📢', mentions });
+        const buf = await c.baixar({ key: { ...c.msg.key, id: c.ctx.stanzaId, participant: c.ctx.participant }, message: q });
+        const legenda = c.resto || q[tipo].caption || '';
+        const conteudo = {
+          imageMessage: { image: buf, caption: legenda },
+          videoMessage: { video: buf, caption: legenda },
+          stickerMessage: { sticker: buf },
+          audioMessage: { audio: buf, mimetype: q.audioMessage?.mimetype || 'audio/ogg; codecs=opus', ptt: !!q.audioMessage?.ptt },
+          documentMessage: { document: buf, mimetype: q.documentMessage?.mimetype, fileName: q.documentMessage?.fileName || 'arquivo' },
+        }[tipo];
+        await c.sock.sendMessage(c.de, { ...conteudo, mentions });
+      },
+    },
+    {
+      nomes: ['config', 'status', 'statusgrupo'],
+      cat: 'grupo',
+      grupo: true,
+      desc: 'mostra o que está ligado no grupo',
+      run: async (c) => {
+        const op = (k) => (c.g[k] ? '✅' : '❌');
+        await c.responder(
+          `⚙️ *Configurações do grupo*\n\n${op('boasvindas')} boasvindas\n${op('antilink')} antilink\n${op('antifake')} antifake\n${op('antipalavrao')} antipalavrao\n${op('antiflood')} antiflood\n${op('soadmin')} soadmin\n${op('jogos')} jogos\n${op('nivelup')} nivelup\n${op('autoia')} autoia\n\nPara mudar: ${c.p}<nome> on/off`
+        );
+      },
+    },
     alternar('boasvindas', 'boas-vindas'),
     alternar('antilink', 'anti-link', true),
+    alternar('antifake', 'anti-fake (remove números de fora do Brasil ao entrar)', true),
+    alternar('antipalavrao', 'anti-palavrão (apaga e adverte)', true),
+    alternar('antiflood', 'anti-flood (remove quem manda muitas mensagens seguidas)', true),
     alternar('soadmin', 'modo só admins'),
     alternar('jogos', 'jogos'),
     alternar('nivelup', 'aviso de nível'),

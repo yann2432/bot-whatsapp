@@ -1,6 +1,6 @@
 {
   "name": "bot-whatsapp",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Bot de WhatsApp completo (Baileys 7): jogos, economia, imagens, figurinhas e moderacao de grupos",
   "type": "module",
   "main": "index.js",
@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "baileys": "^7.2.1",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4",
