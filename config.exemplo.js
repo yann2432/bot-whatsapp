@@ -31,6 +31,10 @@ export default {
   // coloque aqui uma chave da Anthropic (console.anthropic.com > API Keys).
   chaveClaude: process.env.ANTHROPIC_API_KEY || '',
 
+  // ---------- Transcrição de áudio (!transcrever) ----------
+  // Chave GRÁTIS da Groq: crie em console.groq.com/keys e cole aqui.
+  chaveGroq: process.env.GROQ_API_KEY || '',
+
   // ---------- Página de conexão ----------
   // O bot abre uma página com o QR code e o código na porta da host (automático).
   // Senha da página (vazio = uma senha nova a cada vez que liga, mostrada no console)

@@ -45,6 +45,12 @@ Também funciona com variáveis de ambiente: `NUMERO_BOT`, `DONO`, `NOME_BOT`, `
 
 ---
 
+### 🎧 Áudio & vídeo (`!menuaudio`)
+Responda um áudio (ou vídeo) com: `!grave` · `!vozfina` · `!esquilo` · `!monstro` · `!robo` · `!radio` · `!eco` · `!bass` · `!estourar` · `!lento` · `!rapido` · `!reverso` · `!nightcore` · `!slowed` · `!8d`
+Vídeos: `!videolento` · `!videorapido` · `!videoreverso` · `!tomp3` (só o som)
+Outros: `!falar texto` (voz do Google) · `!paravoz` · `!togif` · `!transcrever` (precisa de `chaveGroq` grátis em console.groq.com/keys)
+Utilidades novas: `!ddd 21` · `!encurtar link` · `!ler` (texto de uma foto, precisa de `chaveClaude`)
+
 ## 🖥️ Na Bronxys Host (ou outro painel Pterodactyl)
 
 1. Em **Startup**, coloque no campo **Git Repo Address**: `https://github.com/yann2432/bot-whatsapp.git`

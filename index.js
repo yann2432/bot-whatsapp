@@ -26,6 +26,7 @@ import downloads from './comandos/downloads.js';
 import utilidades from './comandos/utilidades.js';
 import imagens from './comandos/imagens.js';
 import figsom from './comandos/figsom.js';
+import audio from './comandos/audio.js';
 import diversao from './comandos/diversao.js';
 import jogos from './comandos/jogos.js';
 import economia from './comandos/economia.js';
@@ -38,7 +39,7 @@ fs.mkdirSync(PASTA_IMAGENS, { recursive: true });
 
 // ---------------- registro de comandos ----------------
 // (ia fica por último: jogos e outras etapas têm prioridade nas mensagens sem prefixo)
-const MODULOS = [geral, downloads, utilidades, imagens, figsom, diversao, jogos, economia, grupo, dono, ia];
+const MODULOS = [geral, downloads, utilidades, imagens, figsom, audio, diversao, jogos, economia, grupo, dono, ia];
 const comandos = new Map();
 const listaCmds = [];
 for (const mod of MODULOS) {
