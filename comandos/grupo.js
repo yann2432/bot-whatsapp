@@ -13,16 +13,19 @@ const alternar = (chave, nome, botAdmin = false) => ({
   botAdmin,
   run: async (c) => {
     const op = (c.args[0] || '').toLowerCase();
-    if (!['on', 'off'].includes(op)) return c.responder(`Use: ${c.p}${chave} on  ou  ${c.p}${chave} off\nAtual: ${c.g[chave] ? '✅ on' : '❌ off'}`);
+    const titulo = `⚙️ ${chave.toUpperCase()}`;
+    if (!['on', 'off'].includes(op)) {
+      return c.responder(U.caixa(titulo, [`📝 ${nome}`, '', `Agora está: ${c.g[chave] ? '🟢 *LIGADO*' : '🔴 *DESLIGADO*'}`, '', `✦ *${c.p}${chave} on* — liga`, `✦ *${c.p}${chave} off* — desliga`]));
+    }
     c.g[chave] = op === 'on';
     c.db.salvar();
-    await c.responder(`✅ ${nome} ${c.g[chave] ? 'ativado' : 'desativado'}.`);
+    await c.responder(U.caixa(titulo, [c.g[chave] ? '🟢 *LIGADO* com sucesso!' : '🔴 *DESLIGADO* com sucesso!', '', `📝 ${nome}`]));
   },
 });
 
 const precisaAlvo = async (c, exemplo) => {
   if (c.alvo) return true;
-  await c.responder(`❌ Marque alguém ou responda a mensagem da pessoa. Ex.: ${c.p}${exemplo}`);
+  await c.responder(U.caixa('👤 QUEM?', ['Marque a pessoa ou responda', 'a mensagem dela.', '', `Ex.: *${c.p}${exemplo}*`]));
   return false;
 };
 const ehOBot = (c, jid) => c.botIds.includes(jid);
@@ -446,9 +449,22 @@ export default {
       grupo: true,
       desc: 'mostra o que está ligado no grupo',
       run: async (c) => {
-        const op = (k) => (c.g[k] ? '✅' : '❌');
+        const op = (k, n) => `${c.g[k] ? '🟢' : '🔴'} ${n}`;
         await c.responder(
-          `⚙️ *Configurações do grupo*\n\n${op('boasvindas')} boasvindas\n${op('antilink')} antilink\n${op('antifake')} antifake\n${op('antipalavrao')} antipalavrao\n${op('antiflood')} antiflood\n${op('soadmin')} soadmin\n${op('jogos')} jogos\n${op('nivelup')} nivelup\n${op('autoia')} autoia\n\nPara mudar: ${c.p}<nome> on/off`
+          U.caixa('⚙️ CONFIGURAÇÕES DO GRUPO', [
+            '🛡️ *Proteção*',
+            op('antilink', 'antilink'),
+            op('antifake', 'antifake'),
+            op('antipalavrao', 'antipalavrao'),
+            op('antiflood', 'antiflood'),
+            op('soadmin', 'soadmin'),
+            '',
+            '🎉 *Recursos*',
+            op('boasvindas', 'boasvindas'),
+            op('jogos', 'jogos'),
+            op('nivelup', 'nivelup'),
+            op('autoia', 'autoia'),
+          ], `💡 Adm muda com ${c.p}<nome> on/off`)
         );
       },
     },

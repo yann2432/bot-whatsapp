@@ -1,16 +1,21 @@
 import * as U from '../lib/utils.js';
 import { estado } from '../lib/estado.js';
 import config from '../lib/config.js';
+import { ATALHOS } from '../lib/menu.js';
 
 export default {
   comandos: [
     {
-      nomes: ['menu', 'help', 'ajuda', 'comandos'],
+      nomes: ['menu', 'help', 'ajuda', 'comandos', ...ATALHOS],
       cat: 'geral',
-      uso: '[categoria]',
-      desc: 'lista de comandos (com imagem)',
+      uso: '[nome do menu]',
+      desc: 'menu principal com todos os menus',
       run: async (c) => {
-        const texto = c.textoMenu(c.args[0]);
+        // "!menujogos" = "!menu jogos"
+        const pedido = c.cmd.startsWith('menu') && c.cmd !== 'menu' ? c.cmd : c.args[0];
+        const r = await c.menu(pedido);
+        if (r.negado) return c.responder(r.negado);
+        const texto = r.texto;
         const imagem = c.imagemMenu();
         if (imagem) {
           try {
@@ -40,15 +45,17 @@ export default {
         let grupos = '?';
         try { grupos = Object.keys(await c.sock.groupFetchAllParticipating()).length; } catch {}
         await c.responder(
-          `🤖 *${config.nomeBot}*\n\n` +
-          `⏱️ Online há: ${U.formatarTempo(Date.now() - estado.inicio)}\n` +
-          `📚 Comandos: ${c.comandos.length}\n` +
-          `👥 Grupos: ${grupos}\n` +
-          `🙋 Usuários registrados: ${Object.keys(c.db.dados.usuarios).length}\n` +
-          `🧠 Memória: ${(process.memoryUsage().rss / 1024 / 1024).toFixed(1)} MB\n` +
-          `🟢 Node: ${process.version}\n` +
-          `📦 Baileys: 7 (multi-device)\n` +
-          `🔣 Prefixo: ${c.p}`
+          U.caixa(`🤖 ${config.nomeBot.toUpperCase()}`, [
+            `⏱️ Online há: *${U.formatarTempo(Date.now() - estado.inicio)}*`,
+            `📚 Comandos: *${c.comandos.length}*`,
+            `👥 Grupos: *${grupos}*`,
+            `🙋 Usuários: *${Object.keys(c.db.dados.usuarios).length}*`,
+            '',
+            `🧠 Memória: ${(process.memoryUsage().rss / 1024 / 1024).toFixed(1)} MB`,
+            `🟢 Node: ${process.version}`,
+            `📦 Baileys 7 (multi-device)`,
+            `⌨️ Prefixo: *「 ${c.p} 」*`,
+          ], `💡 ${c.p}menu para ver os comandos`)
         );
       },
     },
@@ -58,15 +65,18 @@ export default {
       desc: 'contato do dono',
       run: (c) => {
         const n = [...String(config.dono || '').split(','), ...(c.db.config.donos || [])].map(U.soNumero).find((x) => x.length >= 10 && x.length <= 13 && !/^550+$/.test(x));
-        return c.responder(n ? `👑 Dono do bot: wa.me/${n}` : '👑 O dono do bot ainda não foi configurado.');
+        return c.responder(U.caixa('👑 DONO DO BOT', n ? [`📱 wa.me/${n}`, '', '_Chame só se for importante!_ 😉'] : ['O dono ainda não foi configurado.']));
       },
     },
     {
       nomes: ['hora', 'data'],
       cat: 'geral',
       desc: 'data e hora (Brasília)',
-      run: (c) =>
-        c.responder(`🕒 ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full', timeStyle: 'medium' })}`),
+      run: (c) => {
+        const d = new Date();
+        const o = { timeZone: 'America/Sao_Paulo' };
+        return c.responder(U.caixa('🕒 AGORA', [`📅 ${d.toLocaleDateString('pt-BR', { ...o, dateStyle: 'full' })}`, `⏰ *${d.toLocaleTimeString('pt-BR', o)}*`], '🇧🇷 Horário de Brasília'));
+      },
     },
   ],
 };

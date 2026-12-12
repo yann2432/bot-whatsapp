@@ -2,11 +2,66 @@ import fs from 'fs';
 import path from 'path';
 import * as U from '../lib/utils.js';
 import { estado, PASTA_IMAGENS } from '../lib/estado.js';
+import config from '../lib/config.js';
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const T = '👑 DONO';
+
+// número do alvo: @marcado, mensagem respondida ou número digitado
+function numeroAlvo(c) {
+  const digitado = U.soNumero(c.resto);
+  if (digitado.length >= 10 && digitado.length <= 15) return digitado;
+  return c.alvo ? U.soNumero(c.alvo) : '';
+}
+
 export default {
   comandos: [
+    {
+      nomes: ['addono', 'adddono', 'novodono'],
+      cat: 'dono',
+      uso: '<número ou @pessoa>',
+      dono: true,
+      desc: 'adiciona outro dono ao bot',
+      run: async (c) => {
+        const n = numeroAlvo(c);
+        if (!n) return c.responder(U.caixa(T, [`Use: *${c.p}addono 5511999999999*`, `ou marque a pessoa: *${c.p}addono @pessoa*`]));
+        const lista = new Set(c.db.config.donos || []);
+        if (lista.has(n)) return c.responder(U.caixa(T, [`O número *${n}* já é dono. ✅`]));
+        lista.add(n);
+        c.db.config.donos = [...lista];
+        c.db.salvar();
+        console.log(`[dono] ${n} foi adicionado como dono.`);
+        await c.responder(U.caixa(T, ['✅ Novo dono adicionado!', '', `📱 ${n}`, `👥 Total de donos: *${lista.size}* (+ o número do bot)`]));
+      },
+    },
+    {
+      nomes: ['rmdono', 'tirardono', 'deldono'],
+      cat: 'dono',
+      uso: '<número ou @pessoa>',
+      dono: true,
+      desc: 'tira alguém da lista de donos',
+      run: async (c) => {
+        const n = numeroAlvo(c);
+        if (!n) return c.responder(U.caixa(T, [`Use: *${c.p}rmdono 5511999999999*`]));
+        const antes = (c.db.config.donos || []).length;
+        c.db.config.donos = (c.db.config.donos || []).filter((x) => x !== n);
+        c.db.salvar();
+        const tirou = c.db.config.donos.length < antes;
+        await c.responder(U.caixa(T, [tirou ? `🗑️ *${n}* não é mais dono.` : `❓ *${n}* não estava na lista de donos.`, ...(tirou ? [] : ['', '_Donos do config.js só saem editando o arquivo._'])]));
+      },
+    },
+    {
+      nomes: ['donos', 'listadonos'],
+      cat: 'dono',
+      dono: true,
+      desc: 'lista todos os donos do bot',
+      run: async (c) => {
+        const bot = U.soNumero(c.botIds[0]);
+        const extras = [...String(config.dono || '').split(','), ...(c.db.config.donos || [])].map(U.soNumero).filter(Boolean);
+        await c.responder(U.caixa(T, ['🤖 Número do bot (dono automático):', `   📱 ${bot}`, '', `👥 Outros donos (${extras.length}):`, ...(extras.length ? extras.map((n) => `   📱 ${n}`) : ['   _nenhum ainda_'])], `💡 ${c.p}addono <número> para adicionar`));
+      },
+    },
     {
       nomes: ['setmenu', 'imagemmenu'],
       cat: 'dono',

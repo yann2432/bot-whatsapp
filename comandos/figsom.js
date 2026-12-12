@@ -5,7 +5,8 @@
 // Jeitos de usar:
 //   • vídeo com som + legenda !figsom  -> figurinha animada com o som do vídeo (1 passo)
 //   • imagem/figurinha + !figsom, depois um áudio (ou o contrário)          (2 passos)
-import { prepareWAMessageMedia, generateWAMessageFromContent } from 'baileys';
+import { createCipheriv, createHash, createHmac } from 'crypto';
+import { prepareWAMessageMedia, generateWAMessageFromContent, getMediaKeys } from 'baileys';
 import * as U from '../lib/utils.js';
 import * as FF from '../lib/ffmpeg.js';
 
@@ -33,67 +34,81 @@ function guardar(c, dados) {
 const midia = (c, tipo) => U.midiaDe(c, tipo);
 const conteudo = (c, alvo, tipo) => (alvo === c.msg ? c.m[tipo] : alvo.message[tipo]);
 
-async function imagemParaWebp(buf) {
+// imagem parada (jpg/png/figurinha) -> PNG 512x512 com fundo transparente
+async function imagemParaPng(buf) {
   return sharp(buf, { autoOrient: true })
     .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .webp({ quality: 80 })
+    .png()
     .toBuffer();
 }
 
-// imagem ou figurinha -> { webp, animada }
+// imagem ou figurinha -> { png } (parada) ou { webp } (figurinha já animada)
 async function prepararImagem(c) {
   const img = midia(c, 'imageMessage');
-  if (img) return { webp: await imagemParaWebp(await c.baixar(img)), animada: false };
+  if (img) return { png: await imagemParaPng(await c.baixar(img)) };
   const fig = midia(c, 'stickerMessage');
-  if (fig) return { webp: await c.baixar(fig), animada: !!conteudo(c, fig, 'stickerMessage')?.isAnimated };
-  return null;
+  if (!fig) return null;
+  const buf = await c.baixar(fig);
+  if (conteudo(c, fig, 'stickerMessage')?.isAnimated) return { webp: buf };
+  return { png: await imagemParaPng(buf) };
 }
 
+// áudio (ou vídeo) mandado/respondido -> { audio, seconds, duracao }
 async function prepararAudio(c, alvo) {
-  const am = conteudo(c, alvo, 'audioMessage');
-  const buf = await c.baixar(alvo);
-  const seg = Number(am?.seconds) || MAX_SEG;
-  try {
-    return { audio: await FF.paraOpus(buf, MAX_SEG), seconds: Math.max(1, Math.min(seg, MAX_SEG)) };
-  } catch (e) {
-    // sem ffmpeg: aceita só áudio de voz curto, que já vem no formato certo
-    if (!/opus/i.test(am?.mimetype || '')) throw new Error('não consegui converter esse áudio. Tente gravar um *áudio de voz* (segurando o microfone).');
-    if (seg > MAX_SEG) throw new Error(`o áudio tem ${seg}s. O máximo é *${MAX_SEG} segundos*.`);
-    return { audio: buf, seconds: Math.max(1, seg) };
-  }
+  return FF.audioDaFigurinha(await c.baixar(alvo), MAX_SEG);
 }
 
-// vídeo com som -> figurinha animada + áudio (tudo de uma vez)
+// vídeo com som -> animação + áudio, com a mesma duração
 async function prepararVideo(c, alvo) {
   const vm = conteudo(c, alvo, 'videoMessage');
+  if (vm?.gifPlayback) throw new Error('GIF não tem som. Mande um *vídeo com áudio*, ou um GIF com *' + c.p + 'figsom* e depois um áudio.');
   const buf = await c.baixar(alvo);
-  if (vm?.gifPlayback) throw new Error('GIFs não têm som. Mande um *vídeo com áudio*, ou use um GIF + um áudio separado.');
-  let webp;
-  let animada = true;
-  try {
-    webp = await FF.paraFigurinhaAnimada(buf, MAX_SEG);
-    if (webp.length > 1024 * 1024) throw new Error('grande demais');
-  } catch {
-    // se a animação ficar pesada demais, usa o primeiro quadro (figurinha parada)
-    webp = await imagemParaWebp(await FF.primeiroQuadro(buf));
-    animada = false;
-  }
-  const audio = await FF.paraOpus(buf, MAX_SEG);
-  const seconds = Math.max(1, Math.min(Number(vm?.seconds) || MAX_SEG, MAX_SEG));
-  return { webp, animada, audio: { audio, seconds } };
+  const audio = await FF.audioDaFigurinha(buf, MAX_SEG);
+  const webp = await FF.paraFigurinhaAnimada(buf, Math.min(MAX_SEG, Math.max(1, audio.duracao)));
+  return { imagem: { webp }, audio };
 }
 
-async function enviarFigSom(c, { webp, animada }, { audio, seconds }) {
-  const opcoes = { upload: c.sock.waUploadToServer };
-  const fig = await prepareWAMessageMedia({ sticker: webp }, opcoes);
-  const aud = await prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds }, opcoes);
-  if (animada) fig.stickerMessage.isAnimated = true;
-  fig.stickerMessage.audioMessage = aud.audioMessage;
-  const msg = generateWAMessageFromContent(
-    c.de,
-    { audioStickerMessage: { message: { stickerMessage: fig.stickerMessage } } },
-    { userJid: c.sock.user.id, quoted: c.msg }
-  );
+// streamingSidecar: o WhatsApp usa para tocar o áudio da figurinha.
+// HMAC de cada bloco de 64 KB do áudio cifrado (mesma chave do upload).
+async function criarSidecar(audio, mediaKey) {
+  const { iv, cipherKey, macKey } = await getMediaKeys(Buffer.from(mediaKey), 'audio');
+  const cifra = createCipheriv('aes-256-cbc', cipherKey, iv);
+  const cifrado = Buffer.concat([cifra.update(audio), cifra.final()]);
+  const partes = [];
+  for (let ini = 0; ini < cifrado.length; ini += 65536) {
+    const anterior = ini === 0 ? iv : cifrado.subarray(ini - 16, ini);
+    partes.push(createHmac('sha256', macKey).update(anterior).update(cifrado.subarray(ini, ini + 65536)).digest().subarray(0, 10));
+  }
+  return Buffer.concat(partes);
+}
+
+// Monta e envia: Message.audioStickerMessage(134) -> message(1) -> stickerMessage(26) -> audioMessage(26)
+async function enviarFigSom(c, imagem, { audio, seconds, duracao }) {
+  // figurinha com som precisa ser animada e com a duração do áudio
+  const webp = imagem.webp || (await FF.paraFigurinhaAnimada(imagem.png, Math.max(1, Math.min(MAX_SEG, duracao)), { imagemParada: true }));
+  if (webp.length > FF.MAX_FIGURINHA) throw new Error('a animação ficou pesada demais. Tente um vídeo mais curto ou mais simples.');
+
+  const opcoes = { upload: c.sock.waUploadToServer, mediaUploadTimeoutMs: 60000 };
+  const [vis, aud, onda] = await Promise.all([
+    prepareWAMessageMedia({ sticker: webp, isAnimated: true, width: 512, height: 512 }, opcoes),
+    prepareWAMessageMedia({ audio, mimetype: 'audio/ogg; codecs=opus', seconds }, opcoes),
+    FF.formaDeOnda(audio),
+  ]);
+  const am = aud.audioMessage;
+  am.mimetype = 'audio/ogg; codecs=opus';
+  am.seconds = seconds;
+  am.ptt = false;
+  am.streamingSidecar = await criarSidecar(audio, am.mediaKey);
+  if (onda) am.waveform = onda;
+
+  const st = vis.stickerMessage;
+  st.isAnimated = true;
+  st.width = 512;
+  st.height = 512;
+  st.premium = 0;
+  st.audioMessage = am;
+
+  const msg = generateWAMessageFromContent(c.de, { audioStickerMessage: { message: { stickerMessage: st } } }, { userJid: c.sock.user.id });
   await c.sock.relayMessage(c.de, msg.message, { messageId: msg.key.id });
 }
 
@@ -142,8 +157,7 @@ export default {
     try {
       if (!p.audio && (c.m.audioMessage || c.m.videoMessage)) {
         await c.reagir('⏳');
-        const audio = c.m.audioMessage ? await prepararAudio(c, c.msg) : { audio: await FF.paraOpus(await c.baixar(c.msg), MAX_SEG), seconds: Math.min(Number(c.m.videoMessage.seconds) || MAX_SEG, MAX_SEG) };
-        return await tentarConcluir(c, guardar(c, { audio }));
+        return await tentarConcluir(c, guardar(c, { audio: await prepararAudio(c, c.msg) }));
       }
       if (!p.imagem && (c.m.imageMessage || c.m.stickerMessage)) {
         await c.reagir('⏳');
@@ -171,7 +185,7 @@ export default {
             await c.reagir('⏳');
             const r = await prepararVideo(c, video);
             pendentes.delete(chave(c));
-            await enviarFigSom(c, r, r.audio);
+            await enviarFigSom(c, r.imagem, r.audio);
             return c.reagir('✅');
           }
 

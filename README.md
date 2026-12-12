@@ -21,7 +21,7 @@ Ao ligar, o console mostra **3 jeitos de conectar** — use o que for mais fáci
 2. **Código**: digite no **console** o número do bot com DDI e DDD (ex.: `5511999998888`) e aperte Enter. Aparece um código de 8 letras: no celular vá em **Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone** e digite.
 3. **Página de conexão**: o console mostra um link `http://IP:PORTA/?chave=...`. Abra no navegador (até no celular) para ver o QR e gerar o código com um botão.
 
-Quando aparecer `[OK] ... conectado`, o console mostra um comando `!virardono 123456`. **Mande essa mensagem para o bot pelo seu WhatsApp** e você vira o dono. Pronto! Mande `!menu`.
+Quando aparecer `[OK] ... conectado`, **o número conectado já é dono do bot automaticamente**. Para ser dono também pelo **seu** WhatsApp, mande para o bot o comando `!virardono 123456` que aparece no console (ou, pelo número do bot, use `!addono 5511999999999`). Pronto! Mande `!menu`.
 
 A sessão fica salva na pasta `sessao/`. Se o bot for desconectado pelo celular, ele apaga a sessão sozinho e mostra um QR novo.
 
@@ -57,7 +57,7 @@ Para atualizar o bot depois: é só **reiniciar** — com `RESET = 1` o painel b
 ---
 ## 📚 Comandos
 
-Digite `!menu` para ver todos, ou `!menu jogos`, `!menu imagens` etc. para ver só uma categoria.
+Digite `!menu` para ver os menus. Cada assunto tem o seu: `!menudownloads`, `!menufig`, `!menuia`, `!menujogos`, `!menudiversao`, `!menueconomia`, `!menuutil`, `!menumembros`, `!menuinfo`. **`!menuadm` só aparece para administradores e `!menudono` só para o dono.** `!menu tudo` mostra tudo o que você pode usar.
 
 ### 📌 Geral
 `!menu` · `!ping` · `!info` · `!dono` · `!hora`
@@ -148,7 +148,7 @@ Toda mensagem dá XP. Ao subir de nível, você ganha moedas.
 Comandos como `!ban`, `!add`, `!antilink` e `!mutar` só funcionam se o **bot for admin** do grupo.
 
 ### 👑 Dono
-`!setmenu` (troca a imagem do menu) · `!setfotobot` · `!setprefixo` · `!bc texto` (aviso para todos os grupos) · `!entrar link` · `!sair` · `!bloquear` · `!desbloquear` · `!addmoedas @pessoa 500` · `!reconectar`
+`!addono número` · `!rmdono número` · `!donos` · `!setmenu` (troca a imagem do menu) · `!setfotobot` · `!setprefixo` · `!bc texto` (aviso para todos os grupos) · `!entrar link` · `!sair` · `!bloquear` · `!desbloquear` · `!addmoedas @pessoa 500` · `!reconectar`
 
 ---
 

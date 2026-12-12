@@ -18,6 +18,7 @@ import * as db from './lib/db.js';
 import { estado, RAIZ, PASTA_IMAGENS } from './lib/estado.js';
 import * as U from './lib/utils.js';
 import { painel, iniciarPainel, iniciarConsole } from './lib/painel.js';
+import * as MENU from './lib/menu.js';
 
 import geral from './comandos/geral.js';
 import ia from './comandos/ia.js';
@@ -48,64 +49,11 @@ for (const mod of MODULOS) {
 }
 const ganchos = MODULOS.map((m) => m.aoMensagem).filter(Boolean);
 
-const CATEGORIAS = {
-  geral: '📌 GERAL',
-  ia: '🧠 INTELIGÊNCIA ARTIFICIAL',
-  downloads: '📥 DOWNLOADS',
-  imagens: '🖼️ IMAGENS E FIGURINHAS',
-  utilidades: '🧰 UTILIDADES',
-  diversao: '🎉 DIVERSÃO',
-  jogos: '🎮 JOGOS',
-  economia: '💰 ECONOMIA',
-  grupo: '👥 GRUPO',
-  dono: '👑 DONO',
-};
-
 const prefixo = () => db.config.prefixo || config.prefixo;
 // donos: os do config.js + quem usou !virardono
 const donos = () => [...String(config.dono || '').split(','), ...(db.config.donos || [])].map(U.soNumero).filter((n) => n.length >= 8 && !/^550+$/.test(n));
 // código para virar dono pelo WhatsApp (só vale enquanto não há dono)
 const codigoDono = String(randomInt(100000, 1000000));
-
-const FUSO = 'America/Sao_Paulo';
-function saudacao() {
-  const h = Number(new Intl.DateTimeFormat('pt-BR', { hour: 'numeric', hour12: false, timeZone: FUSO }).format(new Date()));
-  return h < 5 ? '🌙 Boa madrugada' : h < 12 ? '☀️ Bom dia' : h < 18 ? '🌤️ Boa tarde' : '🌙 Boa noite';
-}
-
-function textoMenu(nome, filtro, u) {
-  const p = prefixo();
-  const f = filtro ? U.normalizar(filtro).toLowerCase() : '';
-  const agora = new Date();
-  const data = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: FUSO });
-  const hora = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: FUSO });
-
-  let txt =
-    `╭─────────────────────╮\n` +
-    `      🤖 *${config.nomeBot.toUpperCase()}*\n` +
-    `╰─────────────────────╯\n\n` +
-    `${saudacao()}, *${nome || 'usuário'}*!\n\n` +
-    `📅 ${data}\n` +
-    `🕒 ${hora}  ·  ⏱️ online há ${U.formatarTempo(Date.now() - estado.inicio)}\n` +
-    (u ? `🏅 Nível ${u.nivel}  ·  💰 ${U.fmtMoedas(u.moedas)}\n` : '') +
-    `⌨️ Prefixo: *${p}*  ·  📚 ${listaCmds.length} comandos\n`;
-
-  if (!f) {
-    txt += `\n💡 _Dica: ${p}menu ia · ${p}menu downloads · ${p}menu jogos_\n`;
-  }
-  let achou = false;
-  for (const [cat, titulo] of Object.entries(CATEGORIAS)) {
-    if (f && !cat.startsWith(f) && !U.normalizar(titulo).toLowerCase().includes(f)) continue;
-    const cmds = listaCmds.filter((x) => x.cat === cat);
-    if (!cmds.length) continue;
-    achou = true;
-    txt += `\n┏━━━ ${titulo} ━━━\n`;
-    for (const x of cmds) txt += `┃ ➤ ${p}${x.nomes[0]}${x.uso ? ' ' + x.uso : ''}\n┃    _${x.desc}_\n`;
-    txt += `┗━━━━━━━━━━━━━━━━━━\n`;
-  }
-  if (!achou) txt += `\n❓ Categoria não encontrada.\nUse: ${Object.keys(CATEGORIAS).join(', ')}\n`;
-  return txt + `\n_© ${config.nomeBot} · feito com ❤️_`;
-}
 
 // Imagem do menu: definida com !setmenu, ou a do config.js
 function imagemMenu() {
@@ -211,10 +159,10 @@ async function iniciar() {
       painel.numero = U.soNumero(sock.user?.id);
       numeroPedido = '';
       console.log(`\n[OK] ${config.nomeBot} conectado como ${painel.numero} — ${listaCmds.length} comandos carregados`);
-      if (!donos().length) {
-        console.log('\n👑 Você ainda não tem dono configurado. Para virar o DONO do bot,');
-        console.log(`   mande esta mensagem para o bot pelo seu WhatsApp:  ${prefixo()}virardono ${codigoDono}\n`);
-      }
+      console.log(`\n👑 O número conectado (${painel.numero}) já é DONO do bot automaticamente.`);
+      console.log(donos().length ? `   Outros donos: ${donos().join(', ')}` : '   Ainda não há outro dono.');
+      console.log(`   Para virar dono pelo SEU WhatsApp, mande para o bot:  ${prefixo()}virardono ${codigoDono}`);
+      console.log(`   (ou, pelo número do bot, use ${prefixo()}addono <número>)\n`);
     } else if (connection === 'close') {
       painel.conectado = false;
       const codigo = lastDisconnect?.error?.output?.statusCode;
@@ -434,7 +382,13 @@ async function tratarMensagem(sock, msg) {
     responder, reagir, carregarMeta, ehAdmin, botEhAdmin, mesmoUsuario,
     args: [], resto: '', cmd: '',
     comandos: listaCmds,
-    textoMenu: (f) => textoMenu(nome, f, u),
+    // menu: só mostra o que a pessoa pode usar (adm vê o de adm, dono vê o de dono)
+    menu: async (f) => {
+      const quem = { dono: ehDono, adm: ehDono || (ehGrupo && (await ehAdmin(autor))) };
+      const info = { nomeBot: config.nomeBot, nome, u, p, online: U.formatarTempo(Date.now() - estado.inicio) };
+      if (!f) return { texto: MENU.menuPrincipal(info, quem, listaCmds) };
+      return MENU.menuDe(f, info, quem, listaCmds) || { negado: U.caixa('❓ MENU', [`Não achei o menu *${f}*.`, '', `Digite *${p}menu* para ver todos.`]) };
+    },
     imagemMenu,
     limparCacheGrupo: () => cacheGrupos.delete(de),
     baixar: (wm) => downloadMediaMessage(wm, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }),
@@ -452,16 +406,15 @@ async function tratarMensagem(sock, msg) {
   const [bruto, ...args] = texto.slice(p.length).trim().split(/\s+/);
   const nomeCmd = (bruto || '').toLowerCase();
 
-  // !virardono CÓDIGO — vale só enquanto o bot não tem dono (código aparece no console)
+  // !virardono CÓDIGO — o código só aparece no console da host (prova que é o dono de verdade)
   if (nomeCmd === 'virardono') {
-    if (listaDonos.length) return ehDono ? responder('👑 Você já é dono do bot.') : undefined;
-    if (args[0] !== codigoDono) return responder('❌ Código errado. Veja o código certo no console da host.');
-    // guarda o número de telefone (não o LID) quando disponível
+    if (ehDono) return responder(U.caixa('👑 DONO', ['Você já é dono do bot! 😎', '', `Digite *${p}menudono* para ver seus comandos.`]));
+    if (args[0] !== codigoDono) return responder(U.caixa('👑 DONO', ['❌ Código errado.', '', 'O código certo aparece no *console da host*.']));
     const numeros = numerosAutor.filter((n, i, a) => a.indexOf(n) === i);
-    db.config.donos = [...(db.config.donos || []), ...numeros];
+    db.config.donos = [...new Set([...(db.config.donos || []), ...numeros])];
     db.salvar();
     console.log(`[dono] ${nome || numeros[0]} agora é dono do bot.`);
-    return responder(`👑 Pronto, *${nome || 'você'}* agora é o DONO do bot!\nDigite ${p}menu dono para ver seus comandos.`);
+    return responder(U.caixa('👑 DONO', [`Pronto, *${nome || 'você'}*!`, 'Agora você é *DONO* do bot. 🎉', '', `Digite *${p}menudono* para ver seus comandos.`]));
   }
 
   const cmd = comandos.get(nomeCmd);
@@ -479,11 +432,12 @@ async function tratarMensagem(sock, msg) {
     cooldown.set(autor, Date.now());
   }
 
-  if (cmd.dono && !ehDono) return responder('❌ Só o dono do bot pode usar este comando.');
-  if ((cmd.grupo || cmd.admin || cmd.botAdmin) && !ehGrupo) return responder('❌ Este comando só funciona em grupos.');
-  if (cmd.admin && !ehDono && !(await ehAdmin(autor))) return responder('❌ Só administradores podem usar este comando.');
-  if (cmd.botAdmin && !(await botEhAdmin())) return responder('❌ Preciso ser administrador do grupo para isso.');
-  if (cmd.cat === 'jogos' && ehGrupo && !g.jogos) return responder('🎮 Os jogos estão desativados neste grupo.');
+  const aviso = (titulo, ...linhas) => responder(U.caixa(titulo, linhas));
+  if (cmd.dono && !ehDono) return aviso('🔒 ACESSO RESTRITO', 'Esse comando é só para o *dono* do bot.');
+  if ((cmd.grupo || cmd.admin || cmd.botAdmin) && !ehGrupo) return aviso('👥 SÓ EM GRUPOS', 'Esse comando só funciona *dentro de grupos*.');
+  if (cmd.admin && !ehDono && !(await ehAdmin(autor))) return aviso('🔒 ACESSO RESTRITO', 'Esse comando é só para *administradores*.');
+  if (cmd.botAdmin && !(await botEhAdmin())) return aviso('🤖 PRECISO DE ADM', 'Me deixe *administrador* do grupo', 'para eu conseguir fazer isso.');
+  if (cmd.cat === 'jogos' && ehGrupo && !g.jogos) return aviso('🎮 JOGOS', 'Os jogos estão *desativados* neste grupo.', '', `Um adm pode ligar com *${p}jogos on*`);
 
   console.log(`[cmd] ${nomeCmd} — ${nome || U.soNumero(autor)} ${ehGrupo ? '(grupo)' : '(privado)'}`);
   try {
