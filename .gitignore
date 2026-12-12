@@ -1,0 +1,8 @@
+node_modules/
+sessao/
+dados.json
+dados.json.tmp
+imagens/bv-*.jpg
+imagens/menu-personalizado.jpg
+*.log
+.env

@@ -1,0 +1,18 @@
+{
+  "name": "bot-whatsapp",
+  "version": "2.0.0",
+  "description": "Bot de WhatsApp completo (Baileys 7): jogos, economia, imagens, figurinhas e moderacao de grupos",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "baileys": "^7.2.1",
+    "pino": "^10.4.0",
+    "sharp": "^0.35.6"
+  }
+}
