@@ -1,6 +1,6 @@
 import * as U from '../lib/utils.js';
 import { estado } from '../lib/estado.js';
-import config from '../config.js';
+import config from '../lib/config.js';
 
 export default {
   comandos: [

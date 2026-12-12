@@ -6,3 +6,5 @@ imagens/bv-*.jpg
 imagens/menu-personalizado.jpg
 *.log
 .env
+/config.js
+/qr.png

@@ -1,7 +1,7 @@
 # 🤖 Bot de WhatsApp completo
 
 Bot de WhatsApp em Node.js usando a versão mais nova do **[Baileys](https://github.com/WhiskeySockets/Baileys) (7.2)**, que conecta pelo WhatsApp Web (multi-device) sem API paga.
-A conexão é feita por **código de pareamento**, sem precisar escanear QR code, o que é ideal para hospedagem (Bronxys Host, Pterodactyl, VPS…).
+Conecta por **código de pareamento** (ideal para hospedagem: Bronxys Host, Pterodactyl, VPS…) ou por **QR code**.
 
 **Tem:** 🎮 jogos · 🖼️ figurinhas e efeitos de imagem · 💰 economia com níveis e ranking · 👥 moderação de grupos · 🧰 utilidades · 👑 painel do dono
 
@@ -17,26 +17,33 @@ npm start
 > Requer **Node.js 20 ou mais novo**.
 
 ### 1. Configure
-Abra o arquivo **`config.js`** e preencha:
+Na primeira vez que o bot liga, ele cria o arquivo **`config.js`** (uma cópia do `config.exemplo.js`). Abra o **`config.js`**, preencha e reinicie:
+
+> O `config.js` **não vai para o GitHub**. Por isso você pode editá-lo na host à vontade, e as atualizações do bot nunca apagam os seus números. Não edite o `config.exemplo.js`.
 
 | Campo | O que é |
 |---|---|
+| `metodoConexao` | `'codigo'` (código de 8 letras) ou `'qr'` (QR code). Sem `numeroBot`, usa QR automaticamente |
 | `numeroBot` | Número do chip que vai ser o bot (ex.: `5511999998888`) |
 | `dono` | Seu número. Para mais de um dono, separe por vírgula |
 | `nomeBot` | Nome que aparece no menu |
 | `prefixo` | Símbolo dos comandos (padrão `!`) |
 | `imagemMenu` | Imagem do menu (arquivo ou link). Também dá para trocar com `!setmenu` |
 
-Também funciona com variáveis de ambiente: `NUMERO_BOT`, `DONO`, `NOME_BOT`, `PREFIXO`, `IMAGEM_MENU`.
+Também funciona com variáveis de ambiente: `METODO_CONEXAO`, `NUMERO_BOT`, `DONO`, `NOME_BOT`, `PREFIXO`, `IMAGEM_MENU`.
 
 > 💡 Use um número separado para o bot, não o seu principal.
 
 ### 2. Conecte o WhatsApp
-Ao ligar, aparece no console:
+
+**Por código** (`metodoConexao: 'codigo'` + `numeroBot` preenchido). Aparece no console:
 ```
 CÓDIGO DE PAREAMENTO: ABCD-EFGH
 ```
 No celular do número do bot, vá em **WhatsApp → Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone** e digite o código.
+
+**Por QR code** (`metodoConexao: 'qr'`, ou sem `numeroBot`): aparece um QR no console. No celular, vá em **WhatsApp → Aparelhos conectados → Conectar um aparelho** e escaneie. Se o QR aparecer desfigurado no console da host, baixe o arquivo **`qr.png`** em *Files* e abra no PC. O QR muda a cada ~20 segundos.
+
 Quando aparecer `[OK] ... conectado`, mande `!menu` para testar.
 
 A sessão fica salva na pasta `sessao/`, então você não precisa parear de novo ao reiniciar.
@@ -51,8 +58,8 @@ A sessão fica salva na pasta `sessao/`, então você não precisa parear de nov
 1. Baixe este repositório em **Code → Download ZIP**.
 2. No painel, vá em **Files → Upload**, envie o zip e clique em **Unarchive**. Os arquivos (`index.js`, `package.json`…) precisam ficar na **raiz**: se ficarem dentro de uma pasta, mova-os para fora.
 3. Em **Startup**, deixe o arquivo principal como `index.js` (ou o comando `npm start`).
-4. Edite o `config.js` pelo próprio painel (**Files → config.js**).
-5. Clique em **Start**. Na primeira vez ele instala as dependências, o que leva de 1 a 2 minutos.
+4. Clique em **Start**. Na primeira vez ele instala as dependências (1 a 2 minutos) e cria o `config.js`.
+5. Edite o `config.js` pelo próprio painel (**Files → config.js**) e reinicie.
 
 ---
 
@@ -129,7 +136,7 @@ Comandos como `!ban`, `!add`, `!antilink` e `!mutar` só funcionam se o **bot fo
 - **Boas-vindas:** num grupo, mande uma foto com a legenda `!setbv Olá @user, bem-vindo ao @grupo!` e depois `!boasvindas on`. Sem imagem definida, o bot usa a foto de perfil de quem entrou.
 
 ## 🛠️ Problemas comuns
-- **"Configure o numeroBot"**: você não editou o `config.js`.
+- **Apareceu QR code em vez do código**: o `numeroBot` não está preenchido no `config.js`.
 - **Código não funciona ou expirou**: pare o bot, apague a pasta `sessao` e ligue de novo.
 - **"Sessão desconectada pelo celular"**: apague a pasta `sessao` e pareie de novo.
 - **Erro ao instalar `sharp`**: o bot funciona mesmo assim; só figurinhas e efeitos ficam desativados.

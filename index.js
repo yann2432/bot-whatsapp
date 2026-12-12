@@ -10,7 +10,9 @@ import makeWASocket, {
   jidNormalizedUser,
 } from 'baileys';
 
-import config from './config.js';
+import QRCode from 'qrcode';
+
+import config from './lib/config.js';
 import * as db from './lib/db.js';
 import { estado, RAIZ, PASTA_IMAGENS } from './lib/estado.js';
 import * as U from './lib/utils.js';
@@ -111,13 +113,17 @@ async function iniciar() {
 
   sock.ev.on('creds.update', saveCreds);
 
-  // Pareamento por código (sem QR code)
-  if (!sock.authState.creds.registered) {
-    const numero = U.soNumero(config.numeroBot);
-    if (!numero || /^550+$/.test(numero)) {
-      console.log('\n[ERRO] Configure o "numeroBot" no arquivo config.js (ex.: 5511999998888) e reinicie.\n');
-      process.exit(1);
-    }
+  // Conexão: código de pareamento (padrão) ou QR code
+  const numero = U.soNumero(config.numeroBot);
+  const numeroValido = numero.length >= 10 && !/^550+$/.test(numero);
+  const usarQR = String(config.metodoConexao).toLowerCase() === 'qr' || !numeroValido;
+
+  if (!sock.authState.creds.registered && usarQR && !numeroValido && String(config.metodoConexao).toLowerCase() !== 'qr') {
+    console.log('\n[aviso] "numeroBot" não configurado no config.js — vou mostrar um QR code para escanear.');
+    console.log('        (para conectar por código, coloque o número do bot no config.js e reinicie)\n');
+  }
+
+  if (!sock.authState.creds.registered && !usarQR) {
     setTimeout(async () => {
       try {
         const codigo = await sock.requestPairingCode(numero);
@@ -133,8 +139,24 @@ async function iniciar() {
     }, 4000);
   }
 
-  sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    if (qr && usarQR) {
+      try {
+        const desenho = await QRCode.toString(qr, { type: 'terminal', small: true });
+        await QRCode.toFile(path.join(RAIZ, 'qr.png'), qr, { width: 512, margin: 2 });
+        console.log('\n==============================================');
+        console.log('  ESCANEIE O QR CODE ABAIXO');
+        console.log('  WhatsApp > Aparelhos conectados > Conectar um aparelho');
+        console.log('==============================================');
+        console.log(desenho);
+        console.log('  (QR desfigurado? Baixe o arquivo qr.png em Files e abra no PC.)');
+        console.log('  O QR muda a cada ~20 segundos.\n');
+      } catch (e) {
+        console.log('[ERRO] Não consegui gerar o QR code:', e.message);
+      }
+    }
     if (connection === 'open') {
+      fs.rmSync(path.join(RAIZ, 'qr.png'), { force: true });
       console.log(`[OK] ${config.nomeBot} conectado como ${U.soNumero(sock.user?.id)} — ${listaCmds.length} comandos carregados`);
     } else if (connection === 'close') {
       const codigo = lastDisconnect?.error?.output?.statusCode;

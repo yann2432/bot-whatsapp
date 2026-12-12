@@ -1,9 +1,18 @@
 // ===================== CONFIGURAÇÃO DO BOT =====================
-// Edite os valores abaixo antes de iniciar (ou use variáveis de ambiente).
+// NÃO edite este arquivo. Na primeira vez que o bot liga, ele cria uma cópia
+// chamada "config.js": edite ESSA cópia (na host, em Files > config.js).
+// O config.js não vai para o GitHub, então suas edições nunca travam as atualizações.
+//
 // Números: com DDI + DDD, só dígitos. Ex.: 5511999998888
 
 export default {
-  // Número do WhatsApp que vai virar o BOT (o código de pareamento é gerado para ele)
+  // Como conectar ao WhatsApp:
+  //   'codigo' -> gera um código de 8 letras para digitar no celular (precisa do numeroBot)
+  //   'qr'     -> mostra um QR code no console para escanear
+  // Se o numeroBot não estiver preenchido, o bot usa o QR code automaticamente.
+  metodoConexao: process.env.METODO_CONEXAO || 'codigo',
+
+  // Número do WhatsApp que vai virar o BOT (usado no método 'codigo')
   numeroBot: process.env.NUMERO_BOT || '5500000000000',
 
   // Seu número (dono do bot) — tem acesso a todos os comandos.
